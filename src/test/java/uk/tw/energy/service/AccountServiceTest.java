@@ -17,6 +17,7 @@ public class AccountServiceTest {
 
     @BeforeEach
     public void setUp() {
+        // Set up a fixed mapping between a smart meter and its assigned tariff for the test.
         Map<String, String> smartMeterToPricePlanAccounts = new HashMap<>();
         smartMeterToPricePlanAccounts.put(SMART_METER_ID, PRICE_PLAN_ID);
 
@@ -25,6 +26,7 @@ public class AccountServiceTest {
 
     @Test
     public void givenTheSmartMeterIdReturnsThePricePlanId() throws Exception {
+        // Scenario: looking up a known meter should return its assigned plan ID.
         assertThat(accountService.getPricePlanIdForSmartMeterId(SMART_METER_ID)).isEqualTo(PRICE_PLAN_ID);
     }
 }

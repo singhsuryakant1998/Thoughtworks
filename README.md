@@ -230,7 +230,7 @@ Parameters
 
 Retrieving readings using CURL
 
-```console
+```console 
 $ curl "http://localhost:8080/price-plans/compare-all/smart-meter-0"
 ```
 

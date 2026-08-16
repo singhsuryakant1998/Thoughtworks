@@ -14,11 +14,13 @@ import java.time.Instant;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 
 public class PricePlanComparatorControllerTest {
 
@@ -49,7 +51,7 @@ public class PricePlanComparatorControllerTest {
 
     @Test
     public void shouldCalculateCostForMeterReadingsForEveryPricePlan() {
-
+        // Scenario: two readings over a 1-hour window should be compared against each available tariff.
         ElectricityReading electricityReading = new ElectricityReading(Instant.now().minusSeconds(3600), BigDecimal.valueOf(15.0));
         ElectricityReading otherReading = new ElectricityReading(Instant.now(), BigDecimal.valueOf(5.0));
         meterReadingService.storeReadings(SMART_METER_ID, Arrays.asList(electricityReading, otherReading));
@@ -67,7 +69,7 @@ public class PricePlanComparatorControllerTest {
 
     @Test
     public void shouldRecommendCheapestPricePlansNoLimitForMeterUsage() throws Exception {
-
+        // Scenario: no limit is supplied, so all tariffs should be sorted from cheapest to most expensive.
         ElectricityReading electricityReading = new ElectricityReading(Instant.now().minusSeconds(1800), BigDecimal.valueOf(35.0));
         ElectricityReading otherReading = new ElectricityReading(Instant.now(), BigDecimal.valueOf(3.0));
         meterReadingService.storeReadings(SMART_METER_ID, Arrays.asList(electricityReading, otherReading));
@@ -83,7 +85,7 @@ public class PricePlanComparatorControllerTest {
 
     @Test
     public void shouldRecommendLimitedCheapestPricePlansForMeterUsage() throws Exception {
-
+        // Scenario: the caller asks for the top 2 recommendations only; the remaining expensive tariffs are excluded.
         ElectricityReading electricityReading = new ElectricityReading(Instant.now().minusSeconds(2700), BigDecimal.valueOf(5.0));
         ElectricityReading otherReading = new ElectricityReading(Instant.now(), BigDecimal.valueOf(20.0));
         meterReadingService.storeReadings(SMART_METER_ID, Arrays.asList(electricityReading, otherReading));
@@ -97,7 +99,7 @@ public class PricePlanComparatorControllerTest {
 
     @Test
     public void shouldRecommendCheapestPricePlansMoreThanLimitAvailableForMeterUsage() throws Exception {
-
+        // Scenario: requested limit is larger than the number of tariffs; all available plans should still be returned.
         ElectricityReading electricityReading = new ElectricityReading(Instant.now().minusSeconds(3600), BigDecimal.valueOf(25.0));
         ElectricityReading otherReading = new ElectricityReading(Instant.now(), BigDecimal.valueOf(3.0));
         meterReadingService.storeReadings(SMART_METER_ID, Arrays.asList(electricityReading, otherReading));
@@ -111,7 +113,49 @@ public class PricePlanComparatorControllerTest {
     }
 
     @Test
+    public void shouldRejectNegativeLimitForRecommendations() {
+        // Scenario: a negative limit is invalid and should be rejected before any recommendation logic runs.
+        ElectricityReading electricityReading = new ElectricityReading(Instant.now().minusSeconds(3600), BigDecimal.valueOf(25.0));
+        ElectricityReading otherReading = new ElectricityReading(Instant.now(), BigDecimal.valueOf(3.0));
+        meterReadingService.storeReadings(SMART_METER_ID, Arrays.asList(electricityReading, otherReading));
+
+        assertThat(controller.recommendCheapestPricePlans(SMART_METER_ID, -5).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    public void givenMeterWithoutPricePlanShouldReturnNotFound() {
+        // Scenario: a valid meter exists but has no mapped tariff; the API should report it as not found.
+        PricePlanService pricePlanService = new PricePlanService(Arrays.asList(
+                new PricePlan(PRICE_PLAN_1_ID, null, BigDecimal.TEN, null),
+                new PricePlan(PRICE_PLAN_2_ID, null, BigDecimal.ONE, null),
+                new PricePlan(PRICE_PLAN_3_ID, null, BigDecimal.valueOf(2), null)
+        ), meterReadingService);
+        AccountService accountServiceWithoutPlan = new AccountService(Collections.singletonMap(SMART_METER_ID, null));
+        PricePlanComparatorController controllerWithoutPlan = new PricePlanComparatorController(pricePlanService, accountServiceWithoutPlan);
+
+        ElectricityReading electricityReading = new ElectricityReading(Instant.now().minusSeconds(3600), BigDecimal.valueOf(15.0));
+        ElectricityReading otherReading = new ElectricityReading(Instant.now(), BigDecimal.valueOf(5.0));
+        meterReadingService.storeReadings(SMART_METER_ID, Arrays.asList(electricityReading, otherReading));
+
+        assertThat(controllerWithoutPlan.calculatedCostForEachPricePlan(SMART_METER_ID).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    public void givenSingleReadingShouldThrowIllegalArgumentException() {
+        // Scenario: one reading is not enough to calculate elapsed-time-based cost; this should fail explicitly.
+        meterReadingService.storeReadings(SMART_METER_ID, Collections.singletonList(
+                new ElectricityReading(Instant.now(), BigDecimal.valueOf(10.0))
+        ));
+
+        assertThatThrownBy(() -> new PricePlanService(Arrays.asList(
+                new PricePlan(PRICE_PLAN_1_ID, null, BigDecimal.ONE, null)
+        ), meterReadingService).getConsumptionCostOfElectricityReadingsForEachPricePlan(SMART_METER_ID))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     public void givenNoMatchingMeterIdShouldReturnNotFound() {
+        // Scenario: a meter that does not exist should not return a partial or misleading comparison result.
         assertThat(controller.calculatedCostForEachPricePlan("not-found").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 }

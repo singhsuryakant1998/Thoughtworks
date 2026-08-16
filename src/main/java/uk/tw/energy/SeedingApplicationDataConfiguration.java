@@ -21,10 +21,12 @@ import static java.util.Collections.emptyList;
 @Configuration
 public class SeedingApplicationDataConfiguration {
 
+    // Default tariff identifiers used throughout the demo and examples in the project.
     private static final String MOST_EVIL_PRICE_PLAN_ID = "price-plan-0";
     private static final String RENEWABLES_PRICE_PLAN_ID = "price-plan-1";
     private static final String STANDARD_PRICE_PLAN_ID = "price-plan-2";
 
+    // Creates the tariff catalog used by the application at startup.
     @Bean
     public List<PricePlan> pricePlans() {
         final List<PricePlan> pricePlans = new ArrayList<>();
@@ -34,6 +36,7 @@ public class SeedingApplicationDataConfiguration {
         return pricePlans;
     }
 
+    // Seeds sample smart-meter readings so the demo users have usable data immediately on startup.
     @Bean
     public Map<String, List<ElectricityReading>> perMeterElectricityReadings() {
         final Map<String, List<ElectricityReading>> readings = new HashMap<>();
@@ -44,6 +47,7 @@ public class SeedingApplicationDataConfiguration {
         return readings;
     }
 
+    // Maps each sample meter ID to its assigned tariff plan so comparisons are meaningful.
     @Bean
     public Map<String, String> smartMeterToPricePlanAccounts() {
         final Map<String, String> smartMeterToPricePlanAccounts = new HashMap<>();
@@ -55,6 +59,7 @@ public class SeedingApplicationDataConfiguration {
         return smartMeterToPricePlanAccounts;
     }
 
+    // Ensures timestamps are serialized as ISO-8601 strings rather than numeric epoch values.
     @Bean
     @Primary
     public ObjectMapper objectMapper(Jackson2ObjectMapperBuilder builder) {
